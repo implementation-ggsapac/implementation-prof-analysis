@@ -330,7 +330,16 @@ function handleFile(f){
       row['Recommendation Open Date']=row[recOpenCol]||'';
       if(d)parsed++;
     });
-    var wkM=f.name.match(/(?:(?:week|wk)|(?:^|[^a-z])w)[\s_\-]?(\d{1,2})(?:\s*-\s*(\d{1,2}))?(?!\d)/i);var wkTag=wkM?' | Week: W'+wkM[1]+(wkM[2]?'-W'+wkM[2]:''):'';document.getElementById('fileName').textContent='📄 '+f.name+' — '+rawData.length+' rows ('+parsed+' dates)'+wkTag;
+    // M1/M2 follow the Publisher Alias (who published the rec), not the account's AST SA.
+    // A publisher's org = M1/M2 on rows where they are also the AST SA; if they have none, their most frequent non-blank M1/M2.
+    (function(){var own={},any={},vote=function(o,pa,k){var x=o[pa]=o[pa]||{};x[k]=(x[k]||0)+1};
+      rawData.forEach(function(r){var pa=(r['Publisher Alias']||'').toLowerCase(),m1=r['AST M1 Name']||'';if(!pa||!m1)return;var k=m1+''+(r['AST M2 Name']||'');
+        if((r['AST SA Alias']||'').toLowerCase()===pa)vote(own,pa,k);vote(any,pa,k)});
+      var pick=function(o){var b=null,n=0;for(var k in o)if(o[k]>n){n=o[k];b=k}return b},org={};for(var q in any)org[q]=pick(own[q]||any[q]);
+      var moved=0;rawData.forEach(function(r){r['_acctM1']=r['AST M1 Name'];r['_acctM2']=r['AST M2 Name'];var pa=(r['Publisher Alias']||'').toLowerCase(),o=pa&&org[pa];if(!o)return;var x=o.split('');
+        if(r['AST M1 Name']!==x[0]||(r['AST M2 Name']||'')!==x[1])moved++;r['AST M1 Name']=x[0];r['AST M2 Name']=x[1]});
+      window._pubOrgMoved=moved})();
+    var wkM=f.name.match(/(?:(?:week|wk)|(?:^|[^a-z])w)[\s_\-]?(\d{1,2})(?:\s*-\s*(\d{1,2}))?(?!\d)/i);var wkTag=wkM?' | Week: W'+wkM[1]+(wkM[2]?'-W'+wkM[2]:''):'';document.getElementById('fileName').textContent='📄 '+f.name+' — '+rawData.length+' rows ('+parsed+' dates)'+wkTag+' | M1/M2 by Publisher Alias ('+window._pubOrgMoved+' rows re-assigned)';
     UZ.style.display='none';
     document.getElementById('fileInfo').style.display='block';
     document.getElementById('modeSelector').style.display='block';
@@ -1121,10 +1130,8 @@ function renderMgmt(){
     return null;
   }
 
-  document.getElementById('mappingFile').onchange=function(e){
-    var f=e.target.files[0];if(!f)return;
-    var reader=new FileReader();reader.onload=function(ev){
-      var rows=parseCSV(ev.target.result);if(!rows.length){alert('Invalid mapping CSV');return}
+  function applyM1MapText(txt){
+      var rows=parseCSV(txt);if(!rows.length){alert('Invalid mapping CSV');return}
       var cols=Object.keys(rows[0]);
       var m1Col=null,paCol=null;
       for(var i=0;i<cols.length;i++){var cl=cols[i].toLowerCase();if(cl.indexOf('m1')>=0)m1Col=cols[i];if(cl.indexOf('publisher')>=0||cl.indexOf('alias')>=0)paCol=cols[i]}
@@ -1173,10 +1180,14 @@ function renderMgmt(){
       if(unmatched.length){var uq=[];for(var i=0;i<unmatched.length;i++){if(uq.indexOf(unmatched[i])<0)uq.push(unmatched[i])}msg+=' Unmatched M1s: '+uq.join(', ')}
       document.getElementById('mappingStatus').textContent=msg;
       document.getElementById('mappingStatus').style.color=unmatched.length?'#D97706':'#059669';
-    };reader.readAsText(f);
+      return true;
+  }
+  document.getElementById('mappingFile').onchange=function(e){
+    var f=e.target.files[0];if(!f)return;
+    var reader=new FileReader();reader.onload=function(ev){if(applyM1MapText(ev.target.result)){try{localStorage.setItem('irpda_m1map',ev.target.result)}catch(x){}}};reader.readAsText(f);
   };
   document.getElementById('mappingTemplate').onclick=function(){dlCSV([['Publisher Alias','M1'],['chaoyuya','Huang,Yongsheng'],['lianaiyu','Huang,Yongsheng'],['suzukita','Tanaka,Yuki']],'m1_mapping_template.csv')};
-  document.getElementById('mappingClear').onclick=function(){window._m1Mapping=null;document.getElementById('mappingFile').value='';document.getElementById('mappingStatus').textContent='Mapping cleared. Reload data to revert.';document.getElementById('mappingStatus').style.color='#D97706'};
+  document.getElementById('mappingClear').onclick=function(){window._m1Mapping=null;try{localStorage.removeItem('irpda_m1map')}catch(x){}document.getElementById('mappingFile').value='';document.getElementById('mappingStatus').textContent='Mapping cleared. Reload data to revert.';document.getElementById('mappingStatus').style.color='#D97706'};
 
   // Custom Team Builder
   window._customTeams={};
@@ -1237,10 +1248,8 @@ function renderMgmt(){
     applyTeamsToData();renderTeamList();
   };
 
-  document.getElementById('teamFile').onchange=function(e){
-    var f=e.target.files[0];if(!f)return;
-    var reader=new FileReader();reader.onload=function(ev){
-      var rows=parseCSV(ev.target.result);if(!rows.length){alert('Invalid CSV');return}
+  function applyTeamText(txt){
+      var rows=parseCSV(txt);if(!rows.length){alert('Invalid CSV');return}
       var cols=Object.keys(rows[0]);
       var teamCol=null,m1Col=null,paCol=null;
       for(var i=0;i<cols.length;i++){var cl=cols[i].toLowerCase();if(cl.indexOf('team')>=0)teamCol=cols[i];if(cl.indexOf('m1')>=0)m1Col=cols[i];if(cl.indexOf('publisher')>=0||cl.indexOf('alias')>=0)paCol=cols[i]}
@@ -1252,11 +1261,15 @@ function renderMgmt(){
         if(paCol){var pa=(r[paCol]||'').trim();if(pa&&window._customTeams[tn].pas.indexOf(pa)<0)window._customTeams[tn].pas.push(pa)}
       });
       applyTeamsToData();renderTeamList();
-    };reader.readAsText(f);
+      return true;
+  }
+  document.getElementById('teamFile').onchange=function(e){
+    var f=e.target.files[0];if(!f)return;
+    var reader=new FileReader();reader.onload=function(ev){if(applyTeamText(ev.target.result)){try{localStorage.setItem('irpda_teams',ev.target.result)}catch(x){}}};reader.readAsText(f);
   };
 
   document.getElementById('teamClear').onclick=function(){
-    window._customTeams={};
+    window._customTeams={};try{localStorage.removeItem('irpda_teams')}catch(x){}
     rawData.forEach(function(r){r['_team']='(No Team)'});
     renderTeamList();
   };
@@ -1265,6 +1278,10 @@ function renderMgmt(){
   };
 
   renderTeamList();
+  (function(){var sm=null,st=null;try{sm=localStorage.getItem('irpda_m1map');st=localStorage.getItem('irpda_teams')}catch(x){}
+    if(sm&&window._m1AutoFor!==rawData){window._m1AutoFor=rawData;if(applyM1MapText(sm)){var ms=document.getElementById('mappingStatus');ms.textContent='Saved mapping applied — '+ms.textContent}}
+    else if(sm){document.getElementById('mappingStatus').textContent='Saved mapping applied.';document.getElementById('mappingStatus').style.color='#059669'}
+    if(st){allM1s={};rawData.forEach(function(r){if(r['AST M1 Name'])allM1s[r['AST M1 Name']]=true});if(applyTeamText(st)){var tl=document.getElementById('teamList');if(tl)tl.insertAdjacentHTML('afterbegin','<div style="color:#059669">Saved custom teams applied.</div>')}}})();
 
   // Account Tag Mapping
   document.getElementById('tagFile').onchange=function(e){
@@ -1708,9 +1725,12 @@ function runDD(T){
   var qtdBmDD={cADR:qtdGlobal.cADR,rADR:qtdGlobal.rADR,dep:qtdGlobal.dep,opR:qtdGlobal.opR,opA:qtdGlobal.opA,liADR:qtdLiD>0?qtdLiA/qtdLiD:0,ncc:qtdNo.ncc.adr,opt:qtdNo.opt.adr};
 
   // KPI cards with metric selector
+  // unique SF Account IDs touched (any delivered row) vs with ≥1 implemented case
+  var ddTouched={};for(var ti=0;ti<data.length;ti++){var ta=data[ti]['SF Account ID'];if(ta)ddTouched[ta]=1}var ddTouchedN=Object.keys(ddTouched).length;
   var ddMetrics=[
     {id:'rows',lbl:'Rows',val:data.length,sub:'',tip:''},
     {id:'cases',lbl:'Cases',val:m.tC,sub:'Implemented: '+m.aC,tip:''},
+    {id:'implAccts',lbl:'Implemented Accounts',val:m.adoptedAccts,sub:'of '+ddTouchedN+' touched ('+(ddTouchedN?(m.adoptedAccts/ddTouchedN*100).toFixed(1):'0')+'%)',tip:'Unique SF Account IDs with at least one implemented case'},
     {id:'caseAdr',lbl:'Case IR',val:pct(m.cADR),sub:m.aC+'/'+m.tC,tip:'QTD: '+pct(qtdBmDD.cADR)},
     {id:'recAdr',lbl:'Rec IR',val:pct(m.rADR),sub:m.aR+'/'+m.tR,tip:'QTD: '+pct(qtdBmDD.rADR)},
     {id:'depth',lbl:'Depth',val:pct(m.dep),sub:'',tip:'QTD: '+pct(qtdBmDD.dep)},
@@ -1721,7 +1741,7 @@ function runDD(T){
     {id:'opt',lbl:'OPT Rec IR',val:pct(no.opt.adr),sub:no.opt.adp+'/'+no.opt.del,tip:'QTD OPT: '+pct(qtdBmDD.opt)}
   ];
   if(!window._ddVisibleMetrics)window._ddVisibleMetrics={rows:true,cases:true,caseAdr:true,recAdr:true,depth:true,openRate:false,openAdr:false,liAdr:true,ncc:true,opt:true,colAdoptedAccts:false,colRptAccts:false};
-  var vm=window._ddVisibleMetrics;
+  var vm=window._ddVisibleMetrics;if(vm.implAccts===undefined)vm.implAccts=true;
   var h='<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><span style="font-size:.72em;color:#666;font-weight:600">FILTERED OVERVIEW <span style="color:#999">(hover for QTD)</span></span><div class="ms-wrap" style="width:auto;display:inline-block"><div class="ms-btn" data-id="ddMetricSel" style="width:auto;padding:3px 10px;font-size:.72em">Metrics ▾</div><div class="ms-drop" id="drop_ddMetricSel" style="width:180px"><div class="ms-list" id="ddMetricList"></div></div></div></div>';
   h+='<div class="kpi-row" id="ddKpiRow">';
   ddMetrics.forEach(function(mt){if(!vm[mt.id])return;h+='<div class="kpi'+(mt.tip?' tip':'')+(mt.tip?'" data-tip="'+mt.tip:'')+'"><div class="lbl">'+mt.lbl+'</div><div class="val">'+mt.val+'</div>'+(mt.sub?'<div class="sub">'+mt.sub+'</div>':'')+'</div>'});
@@ -1740,6 +1760,7 @@ function runDD(T){
   bdRows.sort(function(a,b){return b.tC-a.tC});
   // Hide (No Tag) from tag view
   if(bdCol==='_tag')bdRows=bdRows.filter(function(r){return r.key!=='(No Tag)'});
+  if(bdCol==='_team')bdRows=bdRows.filter(function(r){return r.key!=='(No Team)'});
   window._ddBdData=bdRows;
 
   h+='<div class="analysis"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><h4>Show each: '+bdLabel+' ('+bdRows.length+')</h4><span style="font-size:.7em;color:#999">Click column headers to sort | colored = above/below goal</span></div><div style="overflow-x:auto;max-height:450px;overflow-y:auto" id="ddTblWrap"></div></div>';
