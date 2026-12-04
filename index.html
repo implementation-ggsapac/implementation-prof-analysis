@@ -1767,12 +1767,13 @@ function runDD(T){
   var bdCol=document.getElementById('ddBD').value;
   var bdLabel=bdCol==='_tag'?'Support Tag':bdCol==='_team'?'Custom Team':bdCol==='_deal'?'Deal Type':bdCol==='_daaTag'?'DAA Support Tag':bdCol;
   var groups={};for(var gi=0;gi<data.length;gi++){var k=data[gi][bdCol]||'(empty)';if(!groups[k])groups[k]=[];groups[k].push(data[gi])}
-  var bdRows=Object.keys(groups).map(function(key){
-    var rows=groups[key];var gm=calcMetrics(rows,new Date(2000,0,1),new Date(2100,0,1));
+  function ddMakeRow(key,rows){
+    var gm=calcMetrics(rows,new Date(2000,0,1),new Date(2100,0,1));
     var nO=calcNccOpt(rows);
     var ld=0,la=0;for(var li=0;li<rows.length;li++){ld+=rows[li]['_dli'];la+=rows[li]['_ali']}
-    return{key:key,n:key,tC:gm.tC,tCraw:gm.tCraw,aC:gm.aC,cA:gm.cADR,tR:gm.tR,aR:gm.aR,rA:gm.rADR,dep:gm.dep,dD:gm.dD,dA:gm.dA,opR:gm.opR,opC:gm.opC,opAC:gm.opAC,opA:gm.opA,ncc:nO.ncc,opt:nO.opt,liDel:ld,liAdp:la,liAdr:ld>0?la/ld:0,d:ld,a:la,rptCases:gm.rptCases||0,adoptedAccts:gm.adoptedAccts||0,rptAccts:gm.rptAccts||0}
-  });
+    return{key:key,n:key,tC:gm.tC,tCraw:gm.tCraw,aC:gm.aC,cA:gm.cADR,tR:gm.tR,aR:gm.aR,rA:gm.rADR,dep:gm.dep,dD:gm.dD,dA:gm.dA,opR:gm.opR,opC:gm.opC,opAC:gm.opAC,opA:gm.opA,ncc:nO.ncc,opt:nO.opt,liDel:ld,liAdp:la,liAdr:ld>0?la/ld:0,d:ld,a:la,rptCases:gm.rptCases||0,adoptedAccts:gm.adoptedAccts||0,rptAccts:gm.rptAccts||0,_rows:rows}
+  }
+  var bdRows=Object.keys(groups).map(function(key){return ddMakeRow(key,groups[key])});
   bdRows.sort(function(a,b){return b.tC-a.tC});
   // Hide (No Tag) from tag view
   if(bdCol==='_tag')bdRows=bdRows.filter(function(r){return r.key!=='(No Tag)'});
@@ -1925,9 +1926,14 @@ function runDD(T){
     var bd=window._ddBdData;var bm=qtdBmDD;
     var showAA=window._ddVisibleMetrics.colAdoptedAccts,showRA=window._ddVisibleMetrics.colRptAccts;
     var th='<table class="ic-tbl" id="ddBdTable"><thead><tr><th data-psort="n">'+bdLabel+'</th><th data-psort="d">Delivered Cases</th>'+(showAA?'<th data-psort="adoptedAccts">Accts w/ Implemented</th>':'')+(showRA?'<th data-psort="rptAccts">Accts w/ Report</th>':'')+'<th data-psort="adr" class="tip" data-tip="QTD: '+pct(bm.cADR)+'">Case IR</th><th data-psort="rA" class="tip" data-tip="QTD: '+pct(bm.rADR)+'">Rec IR</th><th data-psort="dep" class="tip" data-tip="QTD: '+pct(bm.dep)+'">Depth</th><th data-psort="opR" class="tip" data-tip="QTD: '+pct(bm.opR)+'">Open Rate</th><th data-psort="opA" class="tip" data-tip="QTD: '+pct(bm.opA)+'">Opened Case IR</th><th data-psort="liAdr" class="tip" data-tip="QTD: '+pct(bm.liADR)+'">Lineitem IR</th><th class="tip" data-tip="QTD NCC: '+pct(bm.ncc)+'">NCC IR</th><th class="tip" data-tip="QTD OPT: '+pct(bm.opt)+'">OPT IR</th></tr></thead><tbody>';
-    bd.forEach(function(r){
+    var teamMode=bdCol==='_team';window._ddTeamOpen=window._ddTeamOpen||{};
+    var rowsOut=[];bd.forEach(function(r){rowsOut.push(r);if(teamMode&&window._ddTeamOpen[r.key]&&r._rows){
+      var pg={};r._rows.forEach(function(x){var pa=x['Publisher Alias']||'(blank)';(pg[pa]=pg[pa]||[]).push(x)});
+      Object.keys(pg).map(function(pa){var c=ddMakeRow(pa,pg[pa]);c._child=true;return c}).sort(function(a,b){return b.tC-a.tC}).forEach(function(c){rowsOut.push(c)})}});
+    rowsOut.forEach(function(r){
       var isFull2=r.key==='Full AST Support';
-      th+='<tr style="'+(isFull2?'background:#F0F7FF;border-top:2px solid var(--r-apac)':'')+'"><td style="font-weight:600'+(isFull2?';color:var(--r-apac)':'')+'">'+r.key+(r.acctCnt?' <span style="font-size:.72em;color:#999;font-weight:400">'+r.acctCnt+' accts'+(r.unreported?' (incl. '+r.unreported+' unreported region)':'')+'</span>':'')+'</td>';
+      var tog=teamMode&&!r._child?'<span class="dd-team-tog" data-team="'+String(r.key).replace(/"/g,'&quot;')+'" style="cursor:pointer;color:var(--r-apac);margin-right:6px" title="Show Publisher Aliases">'+(window._ddTeamOpen[r.key]?'▾':'▸')+'</span>':'';
+      th+='<tr style="'+(isFull2?'background:#F0F7FF;border-top:2px solid var(--r-apac)':r._child?'background:#FAFBFD;font-size:.92em':'')+'"><td style="font-weight:'+(r._child?'400;padding-left:28px;color:#475569':'600')+(isFull2?';color:var(--r-apac)':'')+'">'+tog+(r._child?'↳ ':'')+r.key+(r.acctCnt?' <span style="font-size:.72em;color:#999;font-weight:400">'+r.acctCnt+' accts'+(r.unreported?' (incl. '+r.unreported+' unreported region)':'')+'</span>':'')+'</td>';
       th+='<td>'+r.tC+(r.rptCases?' <span style="color:#999;font-size:.75em">(incl. '+r.rptCases+' report)</span>':'')+'</td>';
       if(showAA)th+='<td>'+(r.adoptedAccts||0)+'</td>';
       if(showRA)th+='<td>'+(r.rptAccts||0)+'</td>';
@@ -1942,6 +1948,7 @@ function runDD(T){
     });
     th+='</tbody></table>';
     document.getElementById('ddTblWrap').innerHTML=th;
+    var togs=document.querySelectorAll('#ddBdTable .dd-team-tog');for(var ti=0;ti<togs.length;ti++)togs[ti].onclick=function(e){e.stopPropagation();var k=this.getAttribute('data-team');window._ddTeamOpen[k]=!window._ddTeamOpen[k];renderDDTbl()};
     makeSortable(document.getElementById('ddBdTable'),window._ddBdData,function(){renderDDTbl()});
   }
   renderDDTbl();
