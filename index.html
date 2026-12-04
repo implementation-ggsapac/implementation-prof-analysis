@@ -330,6 +330,22 @@ function handleFile(f){
       row['Recommendation Open Date']=row[recOpenCol]||'';
       if(d)parsed++;
     });
+    // Sales Team / Sales subteam: merge spellings that differ only by case/punctuation or a few letters (e.g. CN2Non-US vs CN2NON-US);
+    // every row gets the most common spelling of its group
+    ['Sales Team','Sales subteam'].forEach(function(col){
+      var cnt={};rawData.forEach(function(r){var v=r[col];if(v)cnt[v]=(cnt[v]||0)+1});
+      var key=function(v){return v.toLowerCase().replace(/[^a-z0-9]/g,'')};
+      // same team = identical after lower-casing / dropping punctuation, or one letter off on a long name with the same start and the same digits
+      // (keeps CN-Partner1 vs CN-Partner2 and CN- vs VN- teams apart)
+      var lev=function(a,b){var d=[],i,j;for(i=0;i<=a.length;i++){d[i]=[i]}for(j=1;j<=b.length;j++)d[0][j]=j;for(i=1;i<=a.length;i++)for(j=1;j<=b.length;j++)d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]===b[j-1]?0:1));return d[a.length][b.length]};
+      var dg=function(k){return k.replace(/[^0-9]/g,'')};
+      var same=function(a,b){return a===b||(Math.min(a.length,b.length)>=6&&a.substr(0,2)===b.substr(0,2)&&dg(a)===dg(b)&&lev(a,b)<=1)};
+      var groups=[];Object.keys(cnt).sort(function(x,y){return cnt[y]-cnt[x]}).forEach(function(v){var k=key(v),g=null;
+        for(var i=0;i<groups.length;i++){if(same(groups[i].k,k)){g=groups[i];break}}
+        if(g)g.map[v]=g.label;else groups.push({k:k,label:v,map:(function(){var m={};m[v]=v;return m})()})});
+      var to={};groups.forEach(function(g){for(var v in g.map)to[v]=g.label});
+      rawData.forEach(function(r){var v=r[col];if(v&&to[v]!==v)r[col]=to[v]});
+    });
     // M1/M2 follow the Publisher Alias (who published the rec), not the account's AST SA.
     // A publisher's org = M1/M2 on rows where they are also the AST SA; if they have none, their most frequent non-blank M1/M2.
     (function(){var own={},any={},vote=function(o,pa,k){var x=o[pa]=o[pa]||{};x[k]=(x[k]||0)+1};
