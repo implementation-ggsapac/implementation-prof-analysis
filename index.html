@@ -346,16 +346,9 @@ function handleFile(f){
       var to={};groups.forEach(function(g){for(var v in g.map)to[v]=g.label});
       rawData.forEach(function(r){var v=r[col];if(v&&to[v]!==v)r[col]=to[v]});
     });
-    // M1/M2 follow the Publisher Alias (who published the rec), not the account's AST SA.
-    // A publisher's org = M1/M2 on rows where they are also the AST SA; if they have none, their most frequent non-blank M1/M2.
-    (function(){var own={},any={},vote=function(o,pa,k){var x=o[pa]=o[pa]||{};x[k]=(x[k]||0)+1};
-      rawData.forEach(function(r){var pa=(r['Publisher Alias']||'').toLowerCase(),m1=r['AST M1 Name']||'';if(!pa||!m1)return;var k=m1+''+(r['AST M2 Name']||'');
-        if((r['AST SA Alias']||'').toLowerCase()===pa)vote(own,pa,k);vote(any,pa,k)});
-      var pick=function(o){var b=null,n=0;for(var k in o)if(o[k]>n){n=o[k];b=k}return b},org={};for(var q in any)org[q]=pick(own[q]||any[q]);
-      var moved=0;rawData.forEach(function(r){r['_acctM1']=r['AST M1 Name'];r['_acctM2']=r['AST M2 Name'];var pa=(r['Publisher Alias']||'').toLowerCase(),o=pa&&org[pa];if(!o)return;var x=o.split('');
-        if(r['AST M1 Name']!==x[0]||(r['AST M2 Name']||'')!==x[1])moved++;r['AST M1 Name']=x[0];r['AST M2 Name']=x[1]});
-      window._pubOrgMoved=moved})();
-    var wkM=f.name.match(/(?:(?:week|wk)|(?:^|[^a-z])w)[\s_\-]?(\d{1,2})(?:\s*-\s*(\d{1,2}))?(?!\d)/i);var wkTag=wkM?' | Week: W'+wkM[1]+(wkM[2]?'-W'+wkM[2]:''):'';document.getElementById('fileName').textContent='📄 '+f.name+' — '+rawData.length+' rows ('+parsed+' dates)'+wkTag+' | M1/M2 by Publisher Alias ('+window._pubOrgMoved+' rows re-assigned)';
+    // M1/M2 = the row's own AST M1/M2 from the raw (only Publisher Aliases in the M1 mapping are re-assigned, in applyM1Map).
+    rawData.forEach(function(r){r['_acctM1']=r['AST M1 Name'];r['_acctM2']=r['AST M2 Name']});
+    var wkM=f.name.match(/(?:(?:week|wk)|(?:^|[^a-z])w)[\s_\-]?(\d{1,2})(?:\s*-\s*(\d{1,2}))?(?!\d)/i);var wkTag=wkM?' | Week: W'+wkM[1]+(wkM[2]?'-W'+wkM[2]:''):'';document.getElementById('fileName').textContent='📄 '+f.name+' — '+rawData.length+' rows ('+parsed+' dates)'+wkTag;
     UZ.style.display='none';
     document.getElementById('fileInfo').style.display='block';
     document.getElementById('modeSelector').style.display='block';
@@ -857,15 +850,24 @@ function renderMgmt(){
     mh+='<th>Open%</th><th>Opened Case IR</th></tr></thead><tbody>';
     // Compute M2 data per region
     var m2ByReg={};regs.forEach(function(reg){
-      var allRows=globalRegRows[reg];var m2s={};
-      for(var mi=0;mi<allRows.length;mi++){var mn=allRows[mi]['AST M2 Name']||'(No M2)';if(!m2s[mn])m2s[mn]=[];m2s[mn].push(allRows[mi])}
-      m2ByReg[reg]=Object.keys(m2s).map(function(mn){
-        var twM2=twSatKey?filterByWkSat(m2s[mn],twSatKey):m2s[mn];
-        var lwM2=lwSatKey?filterByWkSat(m2s[mn],lwSatKey):[];
+      // Overview shows the raw M2 (AST M2 Name as downloaded). M2s touched by the M1 mapping also get a hidden "calibrated" row.
+      var allRows=globalRegRows[reg];var m2s={},m2c={},touched={},moveIn={},moveOut={};
+      for(var mi=0;mi<allRows.length;mi++){var ar=allRows[mi],mn=ar['_acctM2']||'(No M2)',cn=ar['_mapMoved']?(ar['AST M2 Name']||'(No M2)'):mn;
+        if(!m2s[mn])m2s[mn]=[];m2s[mn].push(ar);if(!m2c[cn])m2c[cn]=[];m2c[cn].push(ar);
+        if(ar['_mapMoved']&&cn!==mn){var pa=(ar['Publisher Alias']||'').toLowerCase();touched[mn]=touched[cn]=1;
+          (moveOut[mn]=moveOut[mn]||{})[pa]=1;(moveIn[cn]=moveIn[cn]||{})[pa]=1}}
+      Object.keys(m2c).forEach(function(cn){if(!m2s[cn])m2s[cn]=[]});
+      var m2Met=function(rows){
+        var twM2=twSatKey?filterByWkSat(rows,twSatKey):rows;
+        var lwM2=lwSatKey?filterByWkSat(rows,lwSatKey):[];
         var tw2=calcMetrics(twM2,new Date(2000,0,1),new Date(2100,0,1));
         var lw2=hasWow?calcMetrics(lwM2,new Date(2000,0,1),new Date(2100,0,1)):null;
-        var qtd2=calcMetrics(m2s[mn],qS,qE);
-        return{name:mn,qtd:qtd2,tw:tw2,lw:lw2,wowC:hasWow?(tw2.cADR-(lw2?lw2.cADR:0))*1e4:0,wowR:hasWow?(tw2.rADR-(lw2?lw2.rADR:0))*1e4:0,wowDep:hasWow?(tw2.dep-(lw2?lw2.dep:0))*1e4:0}
+        var qtd2=calcMetrics(rows,qS,qE);
+        return{qtd:qtd2,tw:tw2,lw:lw2,wowC:hasWow?(tw2.cADR-(lw2?lw2.cADR:0))*1e4:0,wowR:hasWow?(tw2.rADR-(lw2?lw2.rADR:0))*1e4:0,wowDep:hasWow?(tw2.dep-(lw2?lw2.dep:0))*1e4:0}};
+      m2ByReg[reg]=Object.keys(m2s).map(function(mn){
+        var o=m2Met(m2s[mn]);o.name=mn;
+        if(touched[mn]){o.cal=m2Met(m2c[mn]||[]);o.calIn=Object.keys(moveIn[mn]||{});o.calOut=Object.keys(moveOut[mn]||{})}
+        return o
       }).sort(function(a,b){return b.tw.tC-a.tw.tC});
     });
     regs.forEach(function(r){var d=regData[r];
@@ -877,14 +879,17 @@ function renderMgmt(){
       if(hasWow)mh+='<td class="'+bCls(d.wowDep)+'">'+bStr(d.wowDep)+'</td>';
       mh+='<td>'+pct(d.tw.opR)+'</td><td>'+pct(d.tw.opA)+'</td></tr>';
       // M2 rows (hidden by default)
-      m2ByReg[r].forEach(function(m2d){
-        mh+='<tr class="perf-m2 perf-m2-'+r+'" style="display:none;background:#F8FAFC"><td style="padding-left:28px;font-size:.85em;color:#666">└ '+m2d.name+'</td><td>'+pct(m2d.qtd.cADR)+'</td><td>'+pct(m2d.tw.cADR)+'</td>';
-        if(hasWow)mh+='<td class="'+bCls(m2d.wowC)+'" style="font-size:.85em">'+bStr(m2d.wowC)+'</td>';
-        mh+='<td>'+pct(m2d.tw.rADR)+'</td>';
-        if(hasWow)mh+='<td class="'+bCls(m2d.wowR)+'" style="font-size:.85em">'+bStr(m2d.wowR)+'</td>';
-        mh+='<td>'+pct(m2d.tw.dep)+'</td>';
-        if(hasWow)mh+='<td class="'+bCls(m2d.wowDep)+'" style="font-size:.85em">'+bStr(m2d.wowDep)+'</td>';
-        mh+='<td>'+pct(m2d.tw.opR)+'</td><td>'+pct(m2d.tw.opA)+'</td></tr>';
+      var m2Cells=function(m){var h='<td>'+pct(m.qtd.cADR)+'</td><td>'+pct(m.tw.cADR)+'</td>';
+        if(hasWow)h+='<td class="'+bCls(m.wowC)+'" style="font-size:.85em">'+bStr(m.wowC)+'</td>';
+        h+='<td>'+pct(m.tw.rADR)+'</td>';
+        if(hasWow)h+='<td class="'+bCls(m.wowR)+'" style="font-size:.85em">'+bStr(m.wowR)+'</td>';
+        h+='<td>'+pct(m.tw.dep)+'</td>';
+        if(hasWow)h+='<td class="'+bCls(m.wowDep)+'" style="font-size:.85em">'+bStr(m.wowDep)+'</td>';
+        return h+'<td>'+pct(m.tw.opR)+'</td><td>'+pct(m.tw.opA)+'</td>'};
+      m2ByReg[r].forEach(function(m2d,mi2){var cid='perfcal-'+r+'-'+mi2;
+        mh+='<tr class="perf-m2 perf-m2-'+r+'" style="display:none;background:#F8FAFC"><td style="padding-left:28px;font-size:.85em;color:#666">└ '+m2d.name+(m2d.cal?' <span class="perf-cal-tgl" data-cal="'+cid+'" title="Publisher Aliases in the M1 mapping sit under a different M1/M2 in the raw — click to show the mapping-calibrated numbers" style="cursor:pointer;margin-left:6px;padding:1px 6px;border-radius:9px;background:#EDE9FE;color:#5B21B6;font-size:.85em;white-space:nowrap">▸ mapping</span>':'')+'</td>'+m2Cells(m2d)+'</tr>';
+        if(m2d.cal){var tip=(m2d.calIn.length?'Moved in by mapping: '+m2d.calIn.join(', '):'')+(m2d.calOut.length?(m2d.calIn.length?' | ':'')+'Moved out by mapping: '+m2d.calOut.join(', '):'');
+          mh+='<tr class="perf-cal perf-cal-'+r+'" id="'+cid+'" style="display:none;background:#F5F3FF;color:#5B21B6;font-style:italic"><td style="padding-left:44px;font-size:.82em" title="'+tip+'">↳ Calibrated by M1 mapping'+(m2d.calIn.length?' <span style="font-style:normal">+'+m2d.calIn.length+'</span>':'')+(m2d.calOut.length?' <span style="font-style:normal">−'+m2d.calOut.length+'</span>':'')+' AST</td>'+m2Cells(m2d.cal)+'</tr>'}
       });
     });
     mh+='</tbody></table></div>';
@@ -926,8 +931,11 @@ function renderMgmt(){
       var arrow=this.querySelector('.perf-arrow');
       var showing=m2Rows.length&&m2Rows[0].style.display!=='none';
       for(var j=0;j<m2Rows.length;j++)m2Rows[j].style.display=showing?'none':'';
+      if(showing){var cr=document.querySelectorAll('.perf-cal-'+reg);for(var j2=0;j2<cr.length;j2++)cr[j2].style.display='none';var ct=document.querySelectorAll('.perf-m2-'+reg+' .perf-cal-tgl');for(var j3=0;j3<ct.length;j3++)ct[j3].textContent='▸ mapping'}
       arrow.textContent=showing?'▶':'▼';
     }}
+    var calT=document.querySelectorAll('.perf-cal-tgl');
+    for(var ci=0;ci<calT.length;ci++){calT[ci].onclick=function(e){e.stopPropagation();var row=document.getElementById(this.getAttribute('data-cal'));var open=row.style.display==='none';row.style.display=open?'':'none';this.textContent=(open?'▾':'▸')+' mapping'}}
     // Charts
     if(charts.nccOpt)charts.nccOpt.destroy();
     var nccOptTotal=0;regs.forEach(function(r){nccOptTotal+=regData[r].no.ncc.del+regData[r].no.opt.del});
@@ -1184,18 +1192,18 @@ function renderMgmt(){
         var oldM1=r['AST M1 Name'];
         if(map[pa])r['AST M1 Name']=map[pa];
         if(map[pa]&&map[pa]!==oldM1&&m1M2[map[pa]]&&r['AST M2 Name']!==m1M2[map[pa]]){r['AST M2 Name']=m1M2[map[pa]];m2Moved++}
-        // the mapping defines who belongs to a mapped M1: publishers not listed are taken out of that M1
-        if(!map[pa]&&mappedM1[oldM1]){r['AST M1 Name']='(Not in M1 mapping)';notIn++}
         if(pa&&!r['AST M2 Name']&&paM2[pa])r['AST M2 Name']=paM2[pa];
         if(pa&&!r['AST M1 Name']){
           // Also backfill empty M1 from other rows of same Publisher Alias
           var m1FromMap=map[pa];if(m1FromMap)r['AST M1 Name']=m1FromMap;
         }
+        r['_mapMoved']=!!(map[pa]&&((r['AST M1 Name']||'')!==(r['_acctM1']||'')||(r['AST M2 Name']||'')!==(r['_acctM2']||'')));
       });
-      var msg='Loaded '+Object.keys(map).length+' mappings ('+matched+' matched); M2 updated on '+m2Moved+' rows; '+notIn+' rows under mapped M1s whose Publisher Alias is not in the mapping → (Not in M1 mapping).';
+      var msg='Loaded '+Object.keys(map).length+' mappings ('+matched+' matched); M2 updated on '+m2Moved+' rows; unmapped Publisher Aliases keep the M1/M2 on their raw rows.';
       if(unmatched.length){var uq=[];for(var i=0;i<unmatched.length;i++){if(uq.indexOf(unmatched[i])<0)uq.push(unmatched[i])}msg+=' Unmatched M1s: '+uq.join(', ')}
       document.getElementById('mappingStatus').textContent=msg;
       document.getElementById('mappingStatus').style.color=unmatched.length?'#D97706':'#059669';
+      try{buildMain()}catch(x){}  // refresh the Overview so its "mapping" drop-downs reflect this mapping
       return true;
   }
   document.getElementById('mappingFile').onchange=function(e){
