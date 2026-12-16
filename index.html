@@ -1239,10 +1239,10 @@ function renderMgmt(){
     var teams=window._customTeams;
     rawData.forEach(function(r){r['_team']='(No Team)'});
     for(var tn in teams){
-      var t=teams[tn];
+      var t=teams[tn],pasL={};(t.pas||[]).forEach(function(p){pasL[String(p).trim().toLowerCase()]=1});  // Publisher Alias match ignores case
       rawData.forEach(function(r){
         if(t.m1s&&t.m1s.length&&t.m1s.indexOf(r['AST M1 Name'])>=0)r['_team']=tn;
-        if(t.pas&&t.pas.length&&t.pas.indexOf(r['Publisher Alias'])>=0)r['_team']=tn;
+        if(pasL[(r['Publisher Alias']||'').trim().toLowerCase()])r['_team']=tn;
       });
     }
   }
@@ -1282,7 +1282,7 @@ function renderMgmt(){
         var tn=(r[teamCol]||'').trim();if(!tn)return;
         if(!window._customTeams[tn])window._customTeams[tn]={m1s:[],pas:[]};
         if(m1Col){var m1=(r[m1Col]||'').trim();if(m1){var matched=fuzzyMatchM1(m1,Object.keys(allM1s));var val=matched||m1;if(window._customTeams[tn].m1s.indexOf(val)<0)window._customTeams[tn].m1s.push(val)}}
-        if(paCol){var pa=(r[paCol]||'').trim();if(pa&&window._customTeams[tn].pas.indexOf(pa)<0)window._customTeams[tn].pas.push(pa)}
+        if(paCol){var pa=(r[paCol]||'').trim().toLowerCase();if(pa&&window._customTeams[tn].pas.indexOf(pa)<0)window._customTeams[tn].pas.push(pa)}
       });
       applyTeamsToData();renderTeamList();
       return true;
