@@ -2014,7 +2014,6 @@ function runDDCompare(data){
         if(m.cnt){var dd=va-vb,gb=vb?dd/vb*1e4:null;df='<td title="'+(dd>0?'+':'')+dd+' vs '+labelB+'"'+(gb!==null?' class="'+bCls(gb)+'">'+bStr(gb):'>—')+'</td>';t+='<td style="color:var(--t-ncc);border-left:2px solid #E2E8F0">'+va+'</td><td style="color:var(--t-opt)">'+vb+'</td>'+df}
         else{var bp=(va-vb)*1e4;t+='<td style="color:var(--t-ncc);border-left:2px solid #E2E8F0">'+pct(va)+'</td><td style="color:var(--t-opt)">'+pct(vb)+'</td><td class="'+bCls(bp)+'">'+bStr(bp)+'</td>'}});
       t+='</tr>'}
-    row('Total',metricsA['__TOTAL__'],metricsB['__TOTAL__'],true);
     keys.forEach(function(key){row(key,metricsA[key],metricsB[key])});
     t+='</tbody></table>';document.getElementById('ddCmpTblWrap').innerHTML=t;
   }
