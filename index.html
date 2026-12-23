@@ -2002,7 +2002,7 @@ function runDDCompare(data){
   if(bdCol==='_tag')delete allKeys['(No Tag)'];if(bdCol==='_team')delete allKeys['(No Team)'];
   var keys=Object.keys(allKeys).sort(function(x,y){return ((metricsA[y]||{}).tC||0)-((metricsA[x]||{}).tC||0)});
   if(!window._ddCmpMets)window._ddCmpMets=ddMetDefault();
-  var h='<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><div style="font-size:.75em;color:#666"><strong style="color:var(--t-ncc)">'+labelA+'</strong> vs <strong style="color:var(--t-opt)">'+labelB+'</strong> | '+keys.length+' groups by '+bdLabel+' | Diff = A − B (rates in bps)</div>'+ddMetPicker('ddCmpMet')+'</div><div style="overflow-x:auto;max-height:450px;overflow-y:auto" id="ddCmpTblWrap"></div>';
+  var h='<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><div style="font-size:.75em;color:#666"><strong style="color:var(--t-ncc)">'+labelA+'</strong> vs <strong style="color:var(--t-opt)">'+labelB+'</strong> | '+keys.length+' groups by '+bdLabel+' | Diff in bps: rates = A − B; counts = growth vs B (hover for the count change)</div>'+ddMetPicker('ddCmpMet')+'</div><div style="overflow-x:auto;max-height:450px;overflow-y:auto" id="ddCmpTblWrap"></div>';
   document.getElementById('ddResults').innerHTML=h;
   function renderCmp(){
     var mets=DD_TBL_METS.filter(function(m){return window._ddCmpMets[m.id]});
@@ -2011,7 +2011,7 @@ function runDDCompare(data){
     t+='</tr><tr>';mets.forEach(function(){t+='<th style="color:var(--t-ncc);border-left:2px solid #E2E8F0">'+labelA+'</th><th style="color:var(--t-opt)">'+labelB+'</th><th>Diff</th>'});t+='</tr></thead><tbody>';
     function row(name,a,b,bold){a=a||{};b=b||{};t+='<tr'+(bold?' style="background:#F0F7FF;font-weight:700"':'')+'><td style="font-weight:600">'+name+'</td>';
       mets.forEach(function(m){var va=a[m.id]||0,vb=b[m.id]||0,df;
-        if(m.cnt){var dd=va-vb;df='<td class="'+bCls(dd)+'">'+(dd>0?'+':'')+dd+'</td>';t+='<td style="color:var(--t-ncc);border-left:2px solid #E2E8F0">'+va+'</td><td style="color:var(--t-opt)">'+vb+'</td>'+df}
+        if(m.cnt){var dd=va-vb,gb=vb?dd/vb*1e4:null;df='<td title="'+(dd>0?'+':'')+dd+' vs '+labelB+'"'+(gb!==null?' class="'+bCls(gb)+'">'+bStr(gb):'>—')+'</td>';t+='<td style="color:var(--t-ncc);border-left:2px solid #E2E8F0">'+va+'</td><td style="color:var(--t-opt)">'+vb+'</td>'+df}
         else{var bp=(va-vb)*1e4;t+='<td style="color:var(--t-ncc);border-left:2px solid #E2E8F0">'+pct(va)+'</td><td style="color:var(--t-opt)">'+pct(vb)+'</td><td class="'+bCls(bp)+'">'+bStr(bp)+'</td>'}});
       t+='</tr>'}
     row('Total',metricsA['__TOTAL__'],metricsB['__TOTAL__'],true);
